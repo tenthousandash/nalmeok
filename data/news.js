@@ -42,4 +42,3 @@ window.NEWS_TODAY = {
     { name: "LG에너지솔루션", tag: "뚜렷한 소식 없음", why: "주가를 직접 움직인 소식은 확인되지 않았다는 보도예요.", src: ["재경일보", "https://news.jkn.co.kr/post/1183189"] }
   ]
 };
-/* sync-test */
