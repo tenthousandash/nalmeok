@@ -425,17 +425,27 @@ nav a:hover,nav a[aria-current]{color:#fff;background:var(--panel)}
 .opts button.ok{background:var(--b);border-color:var(--b);font-weight:700}
 .opts button.no{background:var(--r);border-color:var(--r)}
 #qExp{margin:16px 0 0;font-size:15px;color:#d4d7e0}
-.qfoot{display:flex;justify-content:flex-end;margin-top:18px}
+.opts button em{float:right;font-style:normal;font-size:13px;font-weight:700;margin-left:12px;line-height:26px}
+.qdots{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:0;list-style:none}
+.qdots li{min-width:44px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;text-align:center;color:var(--mute)}
+.qdots li.now{border-color:#fff;color:#fff}.qdots li.ok{background:var(--b);border-color:var(--b);color:#fff}.qdots li.no{background:var(--r);border-color:var(--r);color:#fff}
+.qres{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.qres li{background:var(--bg);border-radius:8px;padding:16px 18px;border-left:4px solid var(--b)}.qres li.no{border-color:var(--r)}
+.qres b{display:block;margin:6px 0 8px;font-weight:600}.qres p{margin:4px 0 0;font-size:15px;color:#d4d7e0}
+.qfoot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:18px}.qfoot button[hidden]{display:none}
+#qText:focus{outline:0}
 .qfoot button{min-height:46px;padding:0 24px;border-radius:999px;border:0;background:#fff;color:#101418;font-weight:700}
 </style>
 <section id="quiz"><div class="w quiz">
   <div class="sh"><div class="ey">QUIZ</div><h2>1분 확인 퀴즈</h2><p id="qSub">날마다 새로운 문제가 나와요.</p></div>
   <div class="panel qcard">
     <div class="qtop"><span class="pill" id="qNum"></span><span class="small" id="qScore"></span></div>
-    <h3 id="qText"></h3>
+    <ol class="qdots" id="qDots" aria-label="문제별 결과"></ol>
+    <h3 id="qText" tabindex="-1"></h3>
     <div class="opts" id="qOpts"></div>
     <p id="qExp" aria-live="polite"></p>
-    <div class="qfoot"><button id="qNext" type="button">다음 문제</button></div>
+    <ol class="qres" id="qRes" hidden></ol>
+    <div class="qfoot"><button id="qWrong" type="button" hidden>틀린 문제만 다시 풀기</button><button id="qNext" type="button">다음 문제</button></div>
   </div>
 </div></section>
 
@@ -785,23 +795,35 @@ const QP=[[
  {q:'손절 기준은 언제 정하는 게 좋을까요?',o:['사기 전에','크게 떨어진 다음에','정할 필요 없다'],e:'떨어지고 나면 마음이 흔들려 정하기 어려워요. 살 때 미리 정해 두는 편이 좋아요.'},
  {q:'"무조건 두 배 오른다"는 종목 추천을 받았어요. 가장 좋은 행동은?',o:['믿지 말고 공시와 뉴스를 직접 확인한다','남들보다 빨리 산다','돈을 빌려 더 많이 산다'],e:'확실한 수익을 약속하는 말은 사기일 수 있어요. 주식에 "무조건"은 없어요.'}
 ]];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
 const qNow=new Date(),qDay=Math.floor(Date.UTC(qNow.getFullYear(),qNow.getMonth(),qNow.getDate())/864e5);
 const quizOf=n=>QP.map((p,k)=>{const it=p[n%p.length],r=(n*7+k*5+(n>>2))%6,o=[[0,1,2],[1,0,2],[2,1,0],[0,2,1],[1,2,0],[2,0,1]][r];return {q:it.q,e:it.e,o:o.map(x=>it.o[x]),a:o.indexOf(0)}});
 const Q=quizOf(qDay);
 $('qSub').textContent=`${qNow.getMonth()+1}월 ${qNow.getDate()}일의 ${Q.length}문제예요. 내일은 다른 문제가 나와요.`;
-let qi=0,score=0,answered=false;
-function showQ(){const it=Q[qi];answered=false;
+/* picks: 문제별로 고른 보기 번호(안 풀었으면 null). 오늘 기록만 이 브라우저에 저장 */
+const qSaved=store.get('stock101.quiz',null);
+let picks=qSaved?.d===qDay&&Array.isArray(qSaved.a)?Q.map((_,i)=>[0,1,2].includes(qSaved.a[i])?qSaved.a[i]:null):Q.map(()=>null),qi=0;
+const qOk=i=>picks[i]===Q[i].a,qTodo=from=>{for(let k=0;k<Q.length;k++){const i=(from+k)%Q.length;if(picks[i]==null)return i}return -1};
+function qBar(now){$('qScore').textContent=`맞힌 문제 ${Q.filter((_,i)=>qOk(i)).length}개`;
+ $('qDots').innerHTML=Q.map((_,i)=>picks[i]==null?`<li class="${i===now?'now':''}">${i+1}번</li>`:`<li class="${qOk(i)?'ok':'no'}">${i+1}번 ${qOk(i)?'맞음':'틀림'}</li>`).join('')}
+function showQ(){const it=Q[qi];$('qRes').hidden=$('qWrong').hidden=true;$('qOpts').hidden=false;qBar(qi);
  $('qNum').textContent=`QUESTION ${qi+1} / ${Q.length}`;$('qText').textContent=it.q;$('qExp').textContent='';
- $('qOpts').innerHTML=it.o.map((t,i)=>`<button type="button" data-i="${i}">${t}</button>`).join('');
- $('qScore').textContent=`맞힌 문제 ${score}개`;$('qNext').textContent=qi===Q.length-1?'다시 풀기':'다음 문제';}
-$('qOpts').addEventListener('click',e=>{const i=e.target.dataset?.i;if(i==null||answered)return;answered=true;const it=Q[qi];
- const bs=[...document.querySelectorAll('#qOpts button')];bs[it.a].classList.add('ok');if(+i!==it.a)bs[+i].classList.add('no');else score++;
- $('qExp').textContent=(+i===it.a?'정답! ':'아쉬워요. ')+it.e;$('qScore').textContent=`맞힌 문제 ${score}개`;
- if(qi===Q.length-1)$('qExp').textContent+=` 오늘은 ${Q.length}문제 중 ${score}문제를 맞혔어요.`;});
-$('qNext').addEventListener('click',()=>{if(qi===Q.length-1){qi=0;score=0}else qi++;showQ()});
-showQ();
+ $('qOpts').innerHTML=it.o.map((t,i)=>`<button type="button" data-i="${i}">${t}</button>`).join('');$('qNext').textContent='다음 문제';$('qNext').hidden=true}
+function showRes(){const n=Q.filter((_,i)=>qOk(i)).length;qBar(-1);
+ $('qNum').textContent='오늘의 결과';$('qText').textContent=n===Q.length?`${Q.length}문제를 모두 맞혔어요!`:`${Q.length}문제 중 ${n}문제를 맞혔어요.`;
+ $('qExp').textContent='';$('qOpts').hidden=true;$('qOpts').innerHTML='';$('qRes').hidden=false;
+ $('qRes').innerHTML=Q.map((it,i)=>`<li class="${qOk(i)?'ok':'no'}"><span class="pill${qOk(i)?'':' r'}">${qOk(i)?'맞음':'틀림'}</span><b>${i+1}. ${it.q}</b><p>내 답: ${it.o[picks[i]]}</p>${qOk(i)?'':`<p>정답: ${it.o[it.a]}</p>`}<p>${it.e}</p></li>`).join('');
+ $('qWrong').hidden=n===Q.length;$('qNext').hidden=false;$('qNext').textContent='처음부터 다시 풀기'}
+$('qOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||picks[qi]!=null)return;const it=Q[qi],i=+b.dataset.i;
+ picks[qi]=i;store.set('stock101.quiz',{d:qDay,a:picks});qBar(qi);
+ const bs=[...$('qOpts').children];bs[it.a].classList.add('ok');bs[it.a].insertAdjacentHTML('beforeend',`<em>${i===it.a?'내 답 · 정답':'정답'}</em>`);
+ if(i!==it.a){b.classList.add('no');b.insertAdjacentHTML('beforeend','<em>내 답 · 오답</em>')}
+ $('qExp').textContent=(i===it.a?'정답! ':'아쉬워요. ')+it.e;$('qNext').textContent=qTodo(qi)<0?'결과 보기':'다음 문제';$('qNext').hidden=false});
+const qGo=()=>{store.set('stock101.quiz',{d:qDay,a:picks});const n=qTodo(qi);if(n<0)showRes();else{qi=n;showQ()}$('qText').focus({preventScroll:true});$('qText').closest('.qcard').scrollIntoView({block:'nearest'})};
+$('qNext').addEventListener('click',()=>{if(!$('qRes').hidden){picks=Q.map(()=>null);qi=0}qGo()});
+$('qWrong').addEventListener('click',()=>{picks=picks.map((v,i)=>qOk(i)?v:null);qi=0;qGo()});
+qi=Math.max(0,qTodo(0));qTodo(0)<0?showRes():showQ();
 
-const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
 const two=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`;
 const pct=n=>`${n>=0?'+':''}${n.toFixed(2)}%`,cls=n=>n>=0?'up':'down';
 
